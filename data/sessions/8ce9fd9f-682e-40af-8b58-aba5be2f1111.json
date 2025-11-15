@@ -1,0 +1,18 @@
+[
+  {
+    "id": "9a86d977-9773-4e62-9825-ecccf3a2bf38",
+    "role": "user",
+    "content": "记住A+B=3",
+    "importance": 1,
+    "edited": false,
+    "created_at": 1763198519.4438086
+  },
+  {
+    "id": "59099f38-5525-4d83-8c85-65908d41fbb7",
+    "role": "assistant",
+    "content": "好的，我记住了：A + B = 3。",
+    "importance": 1,
+    "edited": false,
+    "created_at": 1763198519.4608922
+  }
+]

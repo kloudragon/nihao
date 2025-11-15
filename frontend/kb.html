@@ -1,0 +1,138 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>知识库页面</title>
+  <link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <h1>知识库页面</h1>
+    <div class="row">
+      <a class="btn" href="/ui/config.html">配置</a>
+      <a class="btn" href="/ui/chat.html">聊天</a>
+    </div>
+    <div class="card">
+      <div class="row">
+        <select id="kbSelect"><option value="">请选择知识库</option></select>
+        <button id="create">新建知识库</button>
+        <button class="secondary" id="deleteKb">删除知识库</button>
+      </div>
+      <div id="kbList" class="tiny"></div>
+    </div>
+    <div class="card">
+      <h2>检索</h2>
+      <label>关键词</label>
+      <input id="kbQuery" placeholder="我是谁">
+      <div class="row">
+        <input id="kbMinImp" type="number" placeholder="最小重要性" value="1">
+        <input id="kbMaxImp" type="number" placeholder="最大重要性" value="30">
+      </div>
+      <button id="search">检索</button>
+      <div id="kbSearch" class="tiny"></div>
+    </div>
+    <div class="card">
+      <h2>上传文档</h2>
+      <div class="row">
+        <input id="kbImp" type="number" placeholder="重要性 1-30" value="1">
+        <input id="fileInput" type="file" accept=".docx,.pdf,.txt,.md">
+        <button id="upload">上传并解析</button>
+      </div>
+      <div id="uploadStat" class="tiny"></div>
+      <div id="parsedList"></div>
+    </div>
+    <div class="card">
+      <h2>知识库内容</h2>
+      <div id="items"></div>
+    </div>
+  </div>
+  <script src="/ui/common.js"></script>
+  <script>
+    const byId=id=>document.getElementById(id)
+    const loadKbs=async()=>{
+      const r = await api('/kb/list','GET')
+      const list = r.kbs||[]
+      kbSelect.innerHTML = list.length? list.map(k=>`<option value='${k}'>${k}</option>`).join('') : `<option value=''>暂无知识库</option>`
+      kbList.textContent = list.length? `已存在 ${list.length} 个知识库` : '暂无知识库，点击右侧新建'
+    }
+    create.onclick=async()=>{
+      const name = prompt('请输入知识库名称','kb_'+Date.now())
+      if(!name) return
+      const r = await api('/kb/create','POST',{kb_id:name})
+      await loadKbs()
+      kbSelect.value = name
+      await loadItems()
+    }
+    deleteKb.onclick=async()=>{
+      const kb = kbSelect.value
+      if(!kb){ kbList.textContent='请先选择知识库'; return }
+      if(!confirm('确认删除该知识库？删除后不可恢复')) return
+      const r = await api(`/kb/delete?kb_id=${encodeURIComponent(kb)}`,'DELETE')
+      await loadKbs()
+      await loadItems()
+    }
+    search.onclick=async()=>{
+      const kb = kbSelect.value
+      const q = kbQuery.value
+      const minImp = kbMinImp.value?parseInt(kbMinImp.value):undefined
+      const maxImp = kbMaxImp.value?parseInt(kbMaxImp.value):undefined
+      const r = await api('/kb/search','POST',{kb_id:kb,query:q,top_k:10,min_importance:minImp,max_importance:maxImp})
+      kbSearch.textContent = JSON.stringify(r)
+    }
+    const loadItems=async()=>{
+      const kb = kbSelect.value
+      if(!kb){ items.innerHTML = ''; return }
+      const r = await api(`/kb/items?kb_id=${encodeURIComponent(kb)}`,'GET')
+      const arr = r.items||[]
+      items.innerHTML = arr.map(it=>`
+        <div class='msg'>
+          <div class='meta'>${it.source_id||''} • 重要性 ${it.importance||1}</div>
+          <div>${(it.content||'').slice(0,200)}</div>
+          <div style='margin-top:6px'>
+            <span class='pill' onclick="editItem('${it.item_id}')">编辑</span>
+            <span class='pill' onclick="delItem('${it.item_id}')">删除</span>
+          </div>
+        </div>
+      `).join('')
+    }
+    window.editItem=async(id)=>{
+      const kb = kbSelect.value
+      const r = await api(`/kb/items?kb_id=${encodeURIComponent(kb)}`,'GET')
+      const it = (r.items||[]).find(x=>x.item_id===id)
+      if(!it) return
+      const content = prompt('编辑内容', it.content||'')
+      if(content===null) return
+      const imp = prompt('重要性 1-30', String(it.importance||1))
+      await api(`/kb/item/${encodeURIComponent(id)}?kb_id=${encodeURIComponent(kb)}&content=${encodeURIComponent(content)}&importance=${encodeURIComponent(imp)}`,'PATCH')
+      await loadItems()
+    }
+    window.delItem=async(id)=>{
+      const kb = kbSelect.value
+      if(!confirm('确认删除该知识项？')) return
+      await api(`/kb/item/${encodeURIComponent(id)}?kb_id=${encodeURIComponent(kb)}`,'DELETE')
+      await loadItems()
+    }
+    function toBase64(arrBuf){
+      const bytes = new Uint8Array(arrBuf); let binary = ''
+      for(let i=0;i<bytes.length;i++){ binary += String.fromCharCode(bytes[i]) }
+      return btoa(binary)
+    }
+    upload.onclick=async()=>{
+      const kb = kbSelect.value
+      const imp = parseInt(kbImp.value||'1')
+      const f = fileInput.files[0]
+      if(!kb||!f) { uploadStat.textContent='请选择知识库与文件'; return }
+      const buf = await f.arrayBuffer()
+      const data_base64 = toBase64(buf)
+      const payload = { kb_id: kb, importance: imp, filename: f.name, data_base64 }
+      const r = await api('/kb/upload_b64','POST', payload)
+      uploadStat.textContent = `已解析并写入 ${r.added||0} 个片段`
+      parsedList.innerHTML = ''
+      await loadItems()
+    }
+    kbSelect.onchange = loadItems
+    loadKbs(); loadItems()
+  </script>
+</body>
+</html>

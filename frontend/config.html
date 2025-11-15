@@ -1,0 +1,63 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>配置页面</title>
+  <link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+  <div class="wrap">
+    <h1>配置页面</h1>
+    <div class="card">
+      <label>API Base</label>
+      <input id="apiBase" placeholder="https://api.deepseek.com/v1">
+      <label>API Key</label>
+      <input id="apiKey" placeholder="sk-...">
+      <label>模型</label>
+      <input id="model" value="deepseek-chat">
+      <div class="row">
+        <div>
+          <label>会话ID</label>
+          <input id="sessionId" value="s1">
+        </div>
+        <div>
+          <label>TopK</label>
+          <input id="topK" type="number" value="6">
+        </div>
+        <div>
+          <label>Temperature</label>
+          <input id="temp" type="number" step="0.1" value="0.2">
+        </div>
+      </div>
+      <button id="save">保存配置</button>
+      <a class="btn" href="/ui/chat.html">前往聊天</a>
+      <a class="btn" href="/ui/kb.html">前往知识库</a>
+    </div>
+    <div class="card">
+      <button id="health">健康检查</button>
+      <div id="healthStat" class="tiny"></div>
+    </div>
+  </div>
+  <script src="/ui/common.js"></script>
+  <script>
+    const init=()=>{
+      const c = cfgGet()
+      apiBase.value = c.apiBase
+      apiKey.value = c.apiKey
+      model.value = c.model
+      sessionId.value = c.sessionId
+      topK.value = c.topK
+      temp.value = c.temp
+    }
+    save.onclick=()=>{
+      cfgSet({apiBase:apiBase.value.trim(),apiKey:apiKey.value.trim(),model:model.value.trim(),sessionId:sessionId.value.trim(),topK:topK.value.trim(),temp:temp.value.trim()})
+    }
+    health.onclick=async()=>{
+      const r = await fetch('/health').then(r=>r.json())
+      healthStat.textContent = JSON.stringify(r)
+    }
+    init()
+  </script>
+</body>
+</html>

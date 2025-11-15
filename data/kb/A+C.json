@@ -1,0 +1,32 @@
+[
+  {
+    "source_id": "bbb.docx:0",
+    "role": "system",
+    "content": "A+C=4",
+    "importance": 1
+  },
+  {
+    "source_id": "aaa.docx:0",
+    "role": "system",
+    "content": "A+B=3",
+    "importance": 1
+  },
+  {
+    "source_id": "aaa.docx:0",
+    "role": "system",
+    "content": "A+B=3",
+    "importance": 1
+  },
+  {
+    "source_id": "aaa.docx:0",
+    "role": "system",
+    "content": "A+B=3",
+    "importance": 1
+  },
+  {
+    "source_id": "aaa.docx:0",
+    "role": "system",
+    "content": "A+B=3",
+    "importance": 1
+  }
+]

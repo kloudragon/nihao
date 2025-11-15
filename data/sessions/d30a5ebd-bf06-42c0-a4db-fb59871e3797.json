@@ -1,0 +1,18 @@
+[
+  {
+    "id": "b87aba9b-9840-489f-844b-23591dbae224",
+    "role": "user",
+    "content": "A+B等于多少",
+    "importance": 1,
+    "edited": false,
+    "created_at": 1763198588.8964806
+  },
+  {
+    "id": "55ac2e8d-3a93-472d-b45e-e1e1220f467f",
+    "role": "assistant",
+    "content": "根据已知信息，A + B = 3。",
+    "importance": 1,
+    "edited": false,
+    "created_at": 1763198588.9003038
+  }
+]

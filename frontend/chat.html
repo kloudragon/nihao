@@ -1,0 +1,243 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>聊天页面</title>
+  <link rel="stylesheet" href="/ui/style.css">
+</head>
+<body>
+  <div class="layout">
+    <aside class="sidebar">
+      <div class="logo">kld</div>
+      <button class="btn" id="newChat">开始新对话</button>
+      <a class="btn" href="/ui/kb.html">知识库管理</a>
+      <div class="sectionTitle">历史对话</div>
+      <div id="sessionList"></div>
+    </aside>
+    <main class="main">
+      <div class="hero">今天有什么可以帮助到你?</div>
+      <div class="chat-container">
+        <div class="card">
+          <div class="sectionTitle">消息</div>
+          <div id="messages" class="bubble-list"></div>
+        </div>
+        <div class="composer">
+          <div id="kbInfo" class="tiny"></div>
+          <div class="row" style="margin-bottom:6px">
+            <select id="kbSelect" class="mini">
+              <option value="">未选择知识库</option>
+            </select>
+            <button class="mini" id="buildKb">新建知识库</button>
+            <input id="ctxMinImp" class="mini mini-input" type="number" value="1" placeholder="最小重要性">
+            <input id="ctxMaxImp" class="mini mini-input" type="number" value="30" placeholder="最大重要性">
+          </div>
+          <div class="input-bar">
+            <input id="inputBarText" placeholder="请输入问题">
+            <div class="icon-btn" id="attach" title="附件">📎</div>
+            <div class="icon-btn" id="send" title="发送">⬆️</div>
+          </div>
+        </div>
+      </div>
+    </main>
+  </div>
+  <button class="sidebar-toggle" id="sidebarToggle">←</button>
+  <script src="/ui/common.js"></script>
+  <script>
+    const byId = id=>document.getElementById(id)
+    const cfg = cfgGet()
+    let currentSession = cfg.sessionId
+    const editing = {}
+    const layoutEl = document.querySelector('.layout')
+    const toggleBtn = document.getElementById('sidebarToggle')
+    function setArrow(){ toggleBtn.textContent = layoutEl.classList.contains('collapsed') ? '→' : '←' }
+    toggleBtn.onclick = ()=>{ layoutEl.classList.toggle('collapsed'); setArrow() }
+    setArrow()
+
+    const fmtDate = ts=>{
+      const d = new Date(ts*1000)
+      return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}-${String(d.getDate()).padStart(2,'0')}`
+    }
+    const groupLabel = ts=>{
+      const day = Math.floor(Date.now()/86400000)
+      const d = Math.floor((ts*1000)/86400000)
+      const diff = day - d
+      if(diff<=0) return '今天'
+      if(diff===1) return '昨天'
+      if(diff<=7) return '7天内'
+      return '更早'
+    }
+    const renderSessions = (items)=>{
+      let html = ''
+      let lastGroup = ''
+      items.forEach(it=>{
+        const g = groupLabel(it.updated_at)
+        if(g!==lastGroup){ html += `<div class='sectionTitle'>${g}</div>`; lastGroup=g }
+        const active = it.session_id===currentSession? ' active':''
+        html += `<div class='session-item${active}'>
+                   <div class='session-title' onclick="selectSession('${it.session_id}')">${it.title||it.session_id}</div>
+                   <div class='row' style='align-items:center;gap:6px'>
+                     <div class='session-date'>${fmtDate(it.updated_at)}</div>
+                     <span class='pill' onclick="deleteSession('${it.session_id}')">删除</span>
+                   </div>
+                 </div>`
+      })
+      sessionList.innerHTML = html
+    }
+    window.selectSession = async (sid)=>{
+      currentSession = sid
+      cfgSet({sessionId:sid})
+      await loadSessions()
+      await loadMessages()
+      const inputEl = document.getElementById('inputBarText')
+      if(inputEl){ inputEl.value = '' }
+      const replyEl = document.getElementById('reply')
+      if(replyEl){ replyEl.textContent = '' }
+      scrollToBottom()
+    }
+    const loadSessions = async()=>{
+      const r = await api('/chat/sessions','GET')
+      renderSessions(r.sessions||[])
+    }
+    const renderMessages = list=>{
+      messages.innerHTML = list.map(m=>{
+        const cls = m.role==='user' ? 'bubble user' : 'bubble assistant'
+        const isEdit = editing[m.id]
+        const view = !isEdit
+          ? `<div class='text'>${m.content}</div>`
+          : `<div class='edit-area'>
+               <textarea id='edit-content-${m.id}'>${m.content.replace(/</g,'&lt;')}</textarea>
+               <div class='row'>
+                 <input id='edit-imp-${m.id}' type='number' placeholder='重要性 1-30' value='${m.importance}'>
+                 <button onclick="applyEditInline('${m.id}')">保存</button>
+                 <button class='secondary' onclick="cancelEditInline('${m.id}')">取消</button>
+               </div>
+             </div>`
+        const controls = !isEdit
+          ? `<div style='margin-top:6px'>
+               <span class='pill' onclick="toggleEditInline('${m.id}')">编辑</span>
+               <span class='pill' onclick="setImportance('${m.id}', ${m.importance})">重要性</span>
+               <span class='pill' onclick="upsertMsg('${m.id}')">写入知识库</span>
+               ${m.role==='user'?`<span class='pill' onclick="regenMsg('${m.id}')">重生成</span>`:''}
+             </div>`
+          : ''
+        return `<div class='${cls}' data-id='${m.id}'>
+                 <div class='meta'>${m.role==='user'?'你':'KLD'} • 重要性 ${m.importance}</div>
+                 ${view}
+                 ${controls}
+               </div>`
+      }).join('')
+    }
+    newChat.onclick = async()=>{
+      const r = await api('/chat/session','POST')
+      currentSession = r.session_id
+      cfgSet({sessionId:currentSession})
+      await loadSessions()
+      await loadMessages()
+      const inputEl = document.getElementById('inputBarText')
+      if(inputEl){ inputEl.value = '' }
+      const replyEl = document.getElementById('reply')
+      if(replyEl){ replyEl.textContent = '' }
+      scrollToBottom()
+    }
+    window.deleteSession = async (sid)=>{
+      if(!confirm('确认删除该会话？删除后不可恢复')) return
+      await api('/chat/session/'+encodeURIComponent(sid),'DELETE')
+      const rs = await api('/chat/sessions','GET')
+      const items = rs.sessions||[]
+      if(!items.length){
+        const r = await api('/chat/session','POST')
+        currentSession = r.session_id
+        cfgSet({sessionId:currentSession})
+      } else {
+        if(currentSession===sid){
+          currentSession = items[0].session_id
+          cfgSet({sessionId:currentSession})
+        }
+      }
+      await loadSessions()
+      await loadMessages()
+    }
+    const doSend = async()=>{
+      const kb = kbSelect.value? [kbSelect.value] : []
+      const topK = parseInt(cfg.topK || '6')
+      const temp = parseFloat(cfg.temp || '0.2')
+      const text = inputBarText.value
+      if(!text.trim()) return
+      const body = {session_id:currentSession,input:text, kb_ids:kb, model_base_url:cfg.apiBase, api_key:cfg.apiKey, model:cfg.model, temperature:temp, top_k:topK, min_importance: parseInt(ctxMinImp.value||'1'), max_importance: parseInt(ctxMaxImp.value||'30')}
+      const tmpId = 'tmp-'+Date.now()
+      lastList.push({id:tmpId, role:'user', content:text, importance:1})
+      renderMessagesCached()
+      inputBarText.value = ''
+      try {
+        await apiOk('/chat/invoke','POST',body)
+        await loadMessages()
+      } catch(err){
+        kbInfo.textContent = '发送失败：' + (err?.detail || err?.error || '未知错误')
+      }
+    }
+    send.onclick = doSend
+    inputBarText.onkeydown = (e)=>{ if(e.key==='Enter' && !e.shiftKey){ e.preventDefault(); doSend() } }
+    window.toggleEditInline = (id)=>{ editing[id] = true; renderMessagesCached() }
+    window.cancelEditInline = (id)=>{ delete editing[id]; renderMessagesCached() }
+    window.applyEditInline = async (id)=>{
+      const content = document.getElementById(`edit-content-${id}`).value
+      const impvEl = document.getElementById(`edit-imp-${id}`)
+      const body = { content }
+      if(impvEl && impvEl.value) body.importance = parseInt(impvEl.value)
+      await api(`/chat/${encodeURIComponent(currentSession)}/messages/${encodeURIComponent(id)}`,'PATCH',body)
+      delete editing[id]
+      await loadMessages()
+    }
+    window.upsertMsg = async (id)=>{
+      const kb = kbSelect.value
+      if(!kb) return
+      await api('/kb/upsert','POST',{kb_id:kb,session_id:currentSession,message_ids:[id],mode:'overwrite'})
+    }
+    window.regenMsg = async (id)=>{
+      const kb = kbSelect.value? [kbSelect.value] : []
+      const topK = parseInt(cfg.topK || '6')
+      const temp = parseFloat(cfg.temp || '0.2')
+      const r = await api('/chat/regenerate','POST',{session_id:currentSession,message_id:id,kb_ids:kb, model_base_url:cfg.apiBase, api_key:cfg.apiKey, model:cfg.model, temperature:temp, top_k:topK, min_importance: parseInt(ctxMinImp.value||'1'), max_importance: parseInt(ctxMaxImp.value||'30')})
+      reply.textContent = r.reply||JSON.stringify(r)
+      await loadMessages()
+    }
+    window.setImportance = async (id, cur)=>{
+      const v = prompt('设置重要性 1-30', String(cur||1))
+      if(v===null) return
+      const n = parseInt(v)
+      if(!(n>=1 && n<=30)) return
+      await api(`/chat/${encodeURIComponent(currentSession)}/messages/${encodeURIComponent(id)}`,'PATCH',{importance:n})
+      await loadMessages()
+    }
+    buildKb.onclick = async()=>{
+      const name = prompt('请输入新知识库名称','kb_'+Date.now())
+      if(!name) return
+      try {
+        await apiOk('/kb/build','POST',{kb_id:name})
+        await loadKbs()
+        kbSelect.value = name
+        kbInfo.textContent = `已创建知识库 ${name}`
+      } catch(err){
+        kbInfo.textContent = '创建失败：' + (err?.detail || '未知错误')
+      }
+    }
+    let lastList = []
+    const renderMessagesCached = ()=> renderMessages(lastList)
+    const loadMessages = async()=>{
+      const r = await api(`/chat/${encodeURIComponent(currentSession)}/messages`,'GET')
+      lastList = r.messages||[]
+      renderMessages(lastList)
+      scrollToBottom()
+    }
+    const loadKbs = async()=>{
+      const r = await api('/kb/list','GET')
+      const kbs = r.kbs||[]
+      kbSelect.innerHTML = `<option value=''>未选择知识库</option>` + kbs.map(k=>`<option value='${k}'>${k}</option>`).join('')
+      kbInfo.textContent = kbs.length? `已存在 ${kbs.length} 个知识库` : '暂无知识库，点击右侧“新建知识库”'
+    }
+    function scrollToBottom(){ window.scrollTo({ top: document.body.scrollHeight, behavior: 'smooth' }) }
+    loadSessions(); loadMessages(); loadKbs()
+  </script>
+</body>
+</html>
